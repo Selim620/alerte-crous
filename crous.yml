@@ -1,0 +1,39 @@
+name: Alerte Crous
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # toutes les 15 minutes (heure UTC)
+  workflow_dispatch:          # bouton "Run workflow" pour lancer a la main
+
+permissions:
+  contents: write             # pour sauvegarder etat_crous.json dans le depot
+
+concurrency:
+  group: alerte-crous
+  cancel-in-progress: false
+
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Verifier le site du Crous
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CROUS_URL: ${{ secrets.CROUS_URL }}   # facultatif : vide = Marseille
+        run: python crous_alerte.py
+
+      - name: Sauvegarder l'etat (logements deja signales)
+        run: |
+          git config user.name "alerte-crous"
+          git config user.email "alerte-crous@users.noreply.github.com"
+          git add etat_crous.json
+          git diff --cached --quiet || (git commit -m "maj etat" && git push)
