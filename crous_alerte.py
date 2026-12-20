@@ -10,7 +10,7 @@ etat_crous.json) pour ne pas te notifier en boucle pour la meme offre.
 Utilisation :
     python crous_alerte.py --topic MON_TOPIC --test      # notification de test
     python crous_alerte.py --topic MON_TOPIC             # une verification
-    python crous_alerte.py --topic MON_TOPIC --boucle 15 # verifie toutes les 15 min
+    python crous_alerte.py --topic MON_TOPIC --boucle 10 # verifie toutes les 10 min
 
 Le topic peut aussi etre donne par la variable d'environnement NTFY_TOPIC
 (c'est ce qu'utilise GitHub Actions).
@@ -113,14 +113,23 @@ def notifier(topic, titre, message, url=None, priorite=4):
 
 
 # ---------------------------------------------------------- verification --
-def verifier(topic, url):
+def verifier(topic, url, bilan=False):
     etat = charger_etat()
     try:
         nombre, logements = analyser_page(recuperer_page(url))
     except Exception as erreur:  # reseau, site en panne, format change...
         etat["echecs"] = etat.get("echecs", 0) + 1
         log(f"Echec de la verification ({etat['echecs']} d'affilee) : {erreur}")
-        if etat["echecs"] == ECHECS_AVANT_ALERTE:
+        if bilan:
+            notifier(
+                topic,
+                "Bilan Crous : probleme",
+                f"Le robot tourne, mais la verification de ce matin a echoue.\n"
+                f"Erreur : {erreur}",
+                url,
+                priorite=3,
+            )
+        elif etat["echecs"] == ECHECS_AVANT_ALERTE:
             notifier(
                 topic,
                 "Alerte Crous : verification impossible",
@@ -146,6 +155,16 @@ def verifier(topic, url):
         )
         notifier(topic, "Logement Crous disponible !", message, url, priorite=5)
 
+    if bilan:
+        notifier(
+            topic,
+            "Bilan Crous : tout fonctionne",
+            f"Le robot verifie le site toutes les 10 min.\n"
+            f"Ce matin : {nombre} logement(s) sur la zone surveillee.",
+            url,
+            priorite=2,
+        )
+
     etat.update({"ids": sorted(logements), "nombre": nombre, "echecs": 0})
     sauver_etat(etat)
 
@@ -160,6 +179,9 @@ def main():
                    help="verifier en continu toutes les N minutes")
     p.add_argument("--test", action="store_true",
                    help="envoyer une notification de test et quitter")
+    p.add_argument("--bilan", action="store_true",
+                   default=os.environ.get("BILAN", "").lower() == "true",
+                   help="verifier puis envoyer un message 'tout fonctionne'")
     args = p.parse_args()
 
     if not args.topic:
@@ -171,7 +193,7 @@ def main():
         return
 
     if args.boucle <= 0:
-        verifier(args.topic, args.url)
+        verifier(args.topic, args.url, bilan=args.bilan)
         return
 
     log(f"Surveillance toutes les {args.boucle} min (Ctrl+C pour arreter)")
