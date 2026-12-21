@@ -3,7 +3,6 @@ name: Alerte Crous
 on:
   schedule:
     - cron: "*/10 * * * *"   # toutes les 10 minutes (heure UTC)
-    - cron: "5 7 * * *"      # bilan quotidien : 7h05 UTC = 8h05 a Paris (hiver)
   workflow_dispatch:          # bouton "Run workflow" pour lancer a la main
 
 permissions:
@@ -30,7 +29,6 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           CROUS_URL: ${{ secrets.CROUS_URL }}   # facultatif : vide = Marseille
-          BILAN: ${{ github.event.schedule == '5 7 * * *' }}
         run: python crous_alerte.py
 
       - name: Sauvegarder l'etat (logements deja signales)
