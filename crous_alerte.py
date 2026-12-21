@@ -24,6 +24,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
@@ -38,6 +39,7 @@ URL_PAR_DEFAUT = (
 SERVEUR_NTFY = "https://ntfy.sh"
 FICHIER_ETAT = Path(__file__).with_name("etat_crous.json")
 ECHECS_AVANT_ALERTE = 4  # nb de verifications ratees d'affilee avant de prevenir
+HEURE_BILAN = 8          # bilan quotidien envoye a partir de 8h (heure de Paris)
 
 ENTETES = {
     "User-Agent": (
@@ -113,8 +115,20 @@ def notifier(topic, titre, message, url=None, priorite=4):
 
 
 # ---------------------------------------------------------- verification --
+def bilan_du_jour_a_faire(etat):
+    """Vrai lors de la 1re verification apres 8h (Paris), une fois par jour."""
+    maintenant = datetime.now(ZoneInfo("Europe/Paris"))
+    return (
+        HEURE_BILAN <= maintenant.hour < HEURE_BILAN + 2
+        and etat.get("dernier_bilan") != maintenant.date().isoformat()
+    )
+
+
 def verifier(topic, url, bilan=False):
     etat = charger_etat()
+    bilan = bilan or bilan_du_jour_a_faire(etat)
+    if bilan:
+        etat["dernier_bilan"] = datetime.now(ZoneInfo("Europe/Paris")).date().isoformat()
     try:
         nombre, logements = analyser_page(recuperer_page(url))
     except Exception as erreur:  # reseau, site en panne, format change...
@@ -162,7 +176,7 @@ def verifier(topic, url, bilan=False):
             f"Le robot verifie le site toutes les 10 min.\n"
             f"Ce matin : {nombre} logement(s) sur la zone surveillee.",
             url,
-            priorite=2,
+            priorite=3,
         )
 
     etat.update({"ids": sorted(logements), "nombre": nombre, "echecs": 0})
@@ -181,7 +195,7 @@ def main():
                    help="envoyer une notification de test et quitter")
     p.add_argument("--bilan", action="store_true",
                    default=os.environ.get("BILAN", "").lower() == "true",
-                   help="verifier puis envoyer un message 'tout fonctionne'")
+                   help="forcer l'envoi du bilan (sinon : automatique vers 8h)")
     args = p.parse_args()
 
     if not args.topic:
