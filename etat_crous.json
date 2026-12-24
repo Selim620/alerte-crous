@@ -1,8 +1,6 @@
 {
-  "ids": [
-    "2162"
-  ],
-  "nombre": 1,
-  "echecs": 12,
+  "ids": [],
+  "nombre": 0,
+  "echecs": 0,
   "dernier_bilan": "2026-12-24"
 }
